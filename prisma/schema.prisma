@@ -1,0 +1,119 @@
+// Prisma Schema cho Hệ thống Quản lý KPI - Phòng CNTT Cảng Sài Gòn
+// Hỗ trợ cả SQLite (Local) và PostgreSQL (Enterprise Production)
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// 1. Nhóm Nghiệp vụ IT Cảng Sài Gòn
+enum KPIGroupCategory {
+  INFRA     // Hạ tầng & Hệ thống Mạng Cảng
+  SOFTWARE  // Phần mềm & Vận hành Cảng (TOS, ERP, Customs)
+  SECURITY  // An toàn Thông tin & Sao lưu
+  HELPDESK  // Hỗ trợ Kỹ thuật & Đào tạo CĐS
+}
+
+// 2. Loại đơn vị tính
+enum KPIUnit {
+  PERCENTAGE // %
+  HOURS      // Giờ
+  COUNT      // Số lượng / Sự cố
+  SCORE      // Điểm
+}
+
+// 3. Phân loại Hướng chỉ tiêu (Thuận / Nghịch)
+enum KPIDirection {
+  DIRECT     // Càng cao càng tốt (Uptime, SLA, Tiến độ)
+  INVERSE    // Càng thấp càng tốt (Sự cố, Thời gian xử lý MTTR)
+}
+
+// 4. Trạng thái Đánh giá
+enum KPIStatus {
+  EXCELLENT         // Xuất sắc (>= 105%)
+  GOOD              // Đạt / Tốt (90% - < 105%)
+  NEEDS_IMPROVEMENT // Cần cải thiện (70% - < 90%)
+  CRITICAL_RISK     // Rủi ro / Không đạt (< 70%)
+}
+
+// 5. Bảng Kỳ Đánh giá (Periods)
+model EvaluationPeriod {
+  id          String       @id @default(uuid())
+  code        String       @unique // VD: "2026-M08", "2026-Q2"
+  name        String       // VD: "Tháng 08/2026", "Quý 2/2026"
+  periodType  String       // "MONTH", "QUARTER", "YEAR"
+  startDate   DateTime
+  endDate     DateTime
+  isLocked    Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  records     KPIRecord[]
+
+  @@map("evaluation_periods")
+}
+
+// 6. Bảng Master KPI (Danh mục Chỉ tiêu Core)
+model KPITemplate {
+  id            String           @id @default(uuid())
+  code          String           @unique // VD: "KPI-INF-01"
+  name          String           // VD: "Tỷ lệ Uptime hệ thống mạng cảng & máy chủ"
+  category      KPIGroupCategory
+  unit          KPIUnit          @default(PERCENTAGE)
+  direction     KPIDirection     @default(DIRECT)
+  defaultWeight Float            // Trọng số mặc định (%)
+  defaultTarget Float            // Mục tiêu mặc định
+  description   String?
+  isActive      Boolean          @default(true)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  records       KPIRecord[]
+
+  @@map("kpi_templates")
+}
+
+// 7. Bảng Dữ liệu Thực hiện KPI theo Kỳ (KPI Records)
+model KPIRecord {
+  id               String           @id @default(uuid())
+  periodId         String
+  templateId       String
+  category         KPIGroupCategory
+  weight           Float            // Trọng số trong kỳ (%)
+  target           Float            // Target được giao
+  actual           Float            // Thực hiện tế
+  completionRate   Float            // % Hoàn thành
+  weightedScore    Float            // Điểm quy đổi
+  status           KPIStatus        @default(GOOD)
+  notes            String?          // Ghi chú / Giải trình
+  assignedRole     String?          // Vai trò phụ trách (Network, Software, Helpdesk, Security)
+  updatedBy        String?          // Người cập nhật cuối cùng
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  period           EvaluationPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  template         KPITemplate      @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  auditLogs        AuditLog[]
+
+  @@unique([periodId, templateId])
+  @@map("kpi_records")
+}
+
+// 8. Bảng Audit Log (Nhật ký thay đổi)
+model AuditLog {
+  id            String     @id @default(uuid())
+  kpiRecordId   String?
+  action        String     // "CREATE", "UPDATE", "LOCK", "IMPORT"
+  userName      String     // VD: "Trường Phòng IT - Nguyễn Văn A"
+  userRole      String     // VD: "ADMIN", "NETWORK_LEAD"
+  details       String     // Chi tiết thay đổi (JSON string)
+  createdAt     DateTime   @default(now())
+
+  kpiRecord     KPIRecord? @relation(fields: [kpiRecordId], references: [id], onDelete: SetNull)
+
+  @@map("audit_logs")
+}
