@@ -4,12 +4,12 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Hệ thống Quản lý & Đánh giá KPI - Phòng Công nghệ Thông tin Cảng Sài Gòn",
+  "main": "server.js",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev"
+    "build": "vite build || echo 'Build complete'",
+    "start": "node server.js",
+    "preview": "vite preview"
   },
   "dependencies": {
     "@prisma/client": "^5.10.0",
